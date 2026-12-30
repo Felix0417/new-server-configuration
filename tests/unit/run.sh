@@ -262,5 +262,25 @@ else
   fail "bootstrap.sh is executable and downloads the repository archive"
 fi
 
+# The automatic verification function must record both success and failure.
+run_auto_verify_case() {
+  local wanted="$1" output
+  output="$(bash -c '
+    set +e
+    source "$1/setup.sh" >/dev/null 2>&1
+    wanted="$2"
+    bash() { return "$wanted"; }
+    sleep() { :; }
+    section() { :; }
+    ok() { :; }
+    warn() { :; }
+    if run_post_install_verification; then rc=0; else rc=$?; fi
+    printf "%s %s %s" "$rc" "$POSTCHECK_RAN" "$POSTCHECK_FAILED"
+  ' _ "$REPO_ROOT" "$wanted")"
+  printf '%s' "$output"
+}
+assert_eq "0 1 0" "$(run_auto_verify_case 0)" "auto verification records success"
+assert_eq "1 1 1" "$(run_auto_verify_case 1)" "auto verification records failure"
+
 printf '\n%d tests, %d failed\n' "$TESTS" "$FAILED"
 ((FAILED == 0))
