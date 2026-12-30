@@ -29,6 +29,8 @@ source "$SCRIPT_DIR/lib/report.sh"
 
 HELP_REQUESTED=0
 HUP_EXIT=0
+POSTCHECK_FAILED=0
+POSTCHECK_RAN=0
 
 usage() {
   cat <<'EOF'
@@ -46,7 +48,8 @@ usage() {
 
 Пароль и приватный ключ не сохраняются. Скрипт не меняет порт SSH, не перезагружает
 сервер и не отключает консоль провайдера. Без второго SSH-сеанса и публичного ключа
-он не отключает парольный вход.
+он не отключает парольный вход. После завершения скрипт сам запускает
+tests/acceptance/verify.sh.
 EOF
 }
 
@@ -86,8 +89,12 @@ on_exit() {
       transaction_rollback_now || true
     fi
     if ((rc != 0)); then
-      print_failure_recovery_hint || true
-      printf 'Установка не завершена (код %s). Исправьте причину и повторите: sudo ./setup.sh --resume\n' "$rc" >&2
+      if ((POSTCHECK_FAILED == 1)); then
+        printf 'Настройка применена, но автоматическая проверка нашла замечания (код %s). Исправьте их и повторите: sudo tests/acceptance/verify.sh.\n' "$rc" >&2
+      else
+        print_failure_recovery_hint || true
+        printf 'Установка не завершена (код %s). Исправьте причину и повторите: sudo ./setup.sh --resume\n' "$rc" >&2
+      fi
     fi
   fi
   exit "$rc"
@@ -109,6 +116,26 @@ choose_runtime_ports() {
   SSH_PORT="${ports%% *}"
 }
 
+run_post_install_verification() {
+  local verifier="$PROJECT_ROOT/tests/acceptance/verify.sh"
+  POSTCHECK_RAN=1
+  section "Автоматическая проверка после установки"
+  if [[ ! -f $verifier ]]; then
+    POSTCHECK_FAILED=1
+    warn "Не найден $verifier."
+    return 1
+  fi
+  sleep 2
+  if bash "$verifier"; then
+    POSTCHECK_FAILED=0
+    ok "Автоматическая проверка после установки пройдена."
+    return 0
+  fi
+  POSTCHECK_FAILED=1
+  warn "Автоматическая проверка после установки нашла замечания. Исправьте их и повторите: sudo tests/acceptance/verify.sh."
+  return 1
+}
+
 post_commit_stages() {
   local tx
   tx="$(transaction_status || true)"
@@ -126,7 +153,11 @@ post_commit_stages() {
   configure_fail2ban
   configure_unattended_upgrades
   state_set phase complete
+  run_post_install_verification || true
   print_summary
+  if ((POSTCHECK_FAILED == 1)); then
+    return 1
+  fi
 }
 
 resolve_and_maybe_finish_network() {
@@ -182,7 +213,11 @@ main() {
   load_state
 
   if [[ ${STATE_PHASE:-} == "complete" ]]; then
+    run_post_install_verification || true
     print_already_complete
+    if ((POSTCHECK_FAILED == 1)); then
+      exit 1
+    fi
     exit 0
   fi
 

@@ -135,18 +135,9 @@ if grep -Fq 'NOPASSWD' <<<"$sudo_output"; then fail "sudo для админис�
 
 cat <<'EOF'
 
-Эту проверку нельзя считать полной заменой ручным тестам. Вручную проверьте:
-  - новый вход по ключу под администратором;
-  - отказ парольного входа и root-входа;
-  - отказ существующей неразрешённой учётной записи с ключом;
-  - вход после перезагрузки;
-  - отсутствие изменений cloud-init.
-
-Примеры негативных проверок:
-  ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password -o KbdInteractiveAuthentication=no admin@SERVER
-  ssh -o PreferredAuthentications=publickey root@SERVER
-
-Подробный сценарий: docs/TESTING.md.
+Автоматическая проверка данных завершена.
+Внешние проверки (вход с другого адреса, отказ парольного/root-входа)
+и проверка после перезагрузки описаны в docs/TESTING.md.
 EOF
 
 printf '\nИтог: %d пройдено, %d провалено\n' "$PASSED" "$FAILED"

@@ -2,7 +2,7 @@
 
 Интерактивный установщик для первого запуска свежего VPS: обновляет систему, создаёт отдельного администратора, закрывает SSH для паролей и root, настраивает UFW, sysctl, fail2ban и автоматические обновления. Поддерживаются Debian 13 и Ubuntu 24.04/26.04 LTS.
 
-> **Статус проверки.** Юнит-тесты, ShellCheck и `shfmt` проходят. 30–31.12.2026 установщик проверен на живом сервере Ubuntu 26.04 LTS: установка, проверки входа A/B, UFW, fail2ban, sudo, sysctl и acceptance-аудитор (20/20) прошли. Владелец сервера подтвердил вход финальным ключом. Не проверялись перезагрузка, срабатывание boot-guard/отката и новые SSH-лимиты на живом сервере. Полный чек-лист — в [docs/TESTING.md](docs/TESTING.md).
+> **Статус проверки.** Юнит-тесты, ShellCheck и `shfmt` проходят. 30–31.12.2026 установщик проверен на живом сервере Ubuntu 26.04 LTS: установка, проверки входа A/B, UFW, fail2ban, sudo, sysctl и acceptance-аудитор (20/20) прошли. Владелец сервера подтвердил вход финальным ключом. Не проверялись перезагрузка, срабатывание boot-guard/отката, новые SSH-лимиты, автопроверка после установки и bootstrap на живом сервере. Полный чек-лист — в [docs/TESTING.md](docs/TESTING.md).
 
 ## Содержание
 
@@ -56,6 +56,7 @@ Fail2ban блокирует адрес через UFW на всех портах
 - Свежий сервер без собственной политики UFW и без `AllowUsers`/`AllowGroups`/`DenyUsers`/`DenyGroups`/`Match` в sshd.
 - Если основной `sshd_config` не подключает `sshd_config.d`, в drop-in-файлах не должно быть `Port`, `ListenAddress`, `AddressFamily` или `AuthorizedKeysFile`: иначе после проверки A изменились бы порты или путь к ключам. Установщик такой случай отклоняет.
 - Root или пользователь с sudo и интерактивный TTY.
+- Для однострочного запуска: `curl` или `wget` и `tar` на сервере; локально для варианта с паролем — `sshpass`.
 - Публичный ключ на вашем компьютере, например `~/.ssh/id_ed25519.pub`.
 - Второй независимый SSH-сеанс для проверок A и B.
 - Работающая консоль или средства восстановления провайдера; желателен снимок VPS.
@@ -64,31 +65,56 @@ UFW и sshd с нестандартными ограничениями наме�
 
 ## Быстрый старт
 
-На своём компьютере:
+Установщик можно запустить одной строкой: не нужно вручную клонировать репозиторий и переключать ветку. `bootstrap.sh` скачает ветку `from-ai`, распакует её во временный каталог и запустит `setup.sh` в интерактивном TTY. После завершения `setup.sh` сам запустит acceptance-проверку.
+
+### На сервере от root
+
+Одна строка:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Felix0417/new-server-configuration/from-ai/bootstrap.sh | bash
+```
+
+```bash
+# Пояснения:
+#   bootstrap.sh — загрузчик ветки from-ai; после merge замените from-ai на master
+#   curl или wget — нужны на сервере для загрузки; wget -qO- URL | bash тоже работает
+#   запуск от root — bootstrap проверит права и наличие интерактивного TTY
+```
+
+### С локальной машины по паролю root
+
+Одна строка:
+
+```bash
+read -rsp 'Root password: ' SSHPASS; export SSHPASS; SERVER=203.0.113.10; sshpass -e ssh -tt -p 22 -o PreferredAuthentications=password -o PubkeyAuthentication=no -o KbdInteractiveAuthentication=no -o StrictHostKeyChecking=accept-new root@"$SERVER" 'curl -fsSL https://raw.githubusercontent.com/Felix0417/new-server-configuration/from-ai/bootstrap.sh | bash'; unset SSHPASS
+```
+
+```bash
+# Параметры локального запуска:
+#   SERVER=203.0.113.10 — адрес сервера
+#   -p 22 — SSH-порт
+#   SSHPASS — root-пароль; вводится скрыто и не попадает в history
+#   sshpass — нужен локально: sudo apt install sshpass
+#   bootstrap.sh — загрузчик ветки from-ai; после merge замените from-ai на master
+#   StrictHostKeyChecking=accept-new — принять новый host key без вопроса
+#   -tt — выделить TTY на сервере (обязательно для интерактивных проверок входа)
+```
+
+Скрипт сам спросит имя администратора, пароль и попросит вставить публичный ключ. Если ключа ещё нет:
 
 ```bash
 ssh-keygen -t ed25519 -a 100 -C "admin@server" -f ~/.ssh/id_ed25519
 cat ~/.ssh/id_ed25519.pub
 ```
 
-На сервере:
+Это быстрый старт через загрузчик. Если нужен предварительный аудит, скачайте ветку и запустите `setup.sh` вручную; доступны флаги:
 
-```bash
-git clone https://github.com/Felix0417/new-server-configuration.git
-cd new-server-configuration
-git switch from-ai   # пока изменения не влиты в master
-sudo ./setup.sh --dry-run
-sudo ./setup.sh
-```
-
-Не запускайте скрипт через `curl | bash`: его код должен быть проверен в репозитории. Вставляйте в установщик только **публичный** ключ. Во время работы не закрывайте исходный SSH-сеанс.
-
-| Команда | Назначение |
+| Флаг | Назначение |
 |---|---|
-| `sudo ./setup.sh` | интерактивная настройка |
-| `sudo ./setup.sh --dry-run` | показать план и проверки без изменений |
-| `sudo ./setup.sh --resume` | продолжить прерванный запуск с обязательными новыми проверками входа |
-| `sudo ./setup.sh --help` | справка |
+| `--dry-run` | показать план и проверки без изменений |
+| `--resume` | продолжить прерванный запуск с новыми проверками входа |
+| `--help` | справка |
 
 Флагов для пропуска проверок, возврата парольного SSH или принудительного запуска нет.
 
@@ -143,37 +169,17 @@ sudo ./setup.sh
 
 ## После установки
 
+Проверку конфигурации не нужно запускать вручную: через 2 секунды после завершения установщик сам запускает `tests/acceptance/verify.sh`, печатает его вывод и добавляет результат в итоговый отчёт. Если проверка нашла замечания, `setup.sh` завершается с ненулевым кодом.
+
+Повторная проверка после исправлений или изменений — одной строкой:
+
 ```bash
 sudo tests/acceptance/verify.sh
-
-sudo sshd -T | grep -E '^(passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication|permitrootlogin|authenticationmethods|allowusers|maxauthtries|maxsessions|logingracetime|port) '
-sudo ufw status verbose
-sudo fail2ban-client status sshd
-sudo systemctl --failed
-sudo journalctl -u ssh -n 50 --no-pager
 ```
 
-Ожидается:
+Автопроверка проверяет конфигурацию sshd, UFW, fail2ban, автообновления, права ключа, sysctl и удаление boot-guard. Проверки, которые требуют входа с другого адреса или перезагрузки (отказ парольного/root-входа, вход после reboot), остаются внешними и описаны в [docs/TESTING.md](docs/TESTING.md).
 
-- `passwordauthentication no`, `kbdinteractiveauthentication no`, `permitrootlogin no`;
-- `authenticationmethods publickey`, `maxauthtries 3`, `maxsessions 3`, `logingracetime 900`;
-- `allowusers` содержит только созданного администратора;
-- UFW активен, входящие запрещены по умолчанию, открыты только фактические SSH-порты;
-- fail2ban активен, jail `sshd` загружен;
-- вход по ключу работает, парольный и root-вход отклоняются.
-
-Негативные проверки:
-
-```bash
-# Ожидается отказ: Permission denied (publickey)
-ssh -o PubkeyAuthentication=no -o PreferredAuthentications=password \
-    -o KbdInteractiveAuthentication=no admin@SERVER
-
-# Root-вход должен быть запрещён
-ssh -o PreferredAuthentications=publickey -i ~/.ssh/id_ed25519 root@SERVER
-```
-
-Сначала убедитесь, что вход по ключу работает, и только потом перезагружайте сервер. Перезагрузка нужна после обновлений ядра, чтобы закрыть старые SSH-сеансы и загрузить новое ядро. Автоперезагрузка намеренно выключена. Подробный сценарий с ожидаемыми результатами — в [docs/TESTING.md](docs/TESTING.md).
+Сначала убедитесь, что вход по ключу работает, и только потом перезагружайте сервер: перезагрузка нужна после обновлений ядра. Автоперезагрузка намеренно выключена. Повторный запуск `sudo ./setup.sh` на уже завершённом сервере также запускает автоматическую проверку.
 
 ## Если что-то пошло не так
 
@@ -230,7 +236,8 @@ CI дополнительно запускает ShellCheck и `shfmt -d`. Эт�
 - Проверки A/B выполнялись с временным ключом, сгенерированным на сервере; после теста временный ключ удалён, установлен ключ владельца. Владелец подтвердил вход финальным ключом.
 - Root и парольный SSH снаружи отклоняются; UFW открывает только 22/tcp; fail2ban заблокировал реальные сканеры.
 - После live-проверки исправлен ложный WARN о неостановленном таймере: транзиентный `.service` создаётся лениво, поэтому останавливать нужно сам `.timer`.
-- Не проверялись: перезагрузка, срабатывание boot-guard/отката и новые SSH-лимиты на живом сервере.
+- Автопроверка после установки, bootstrap и новые SSH-лимиты добавлены после live-прогона; для них нужны статические проверки и повторный live-прогон.
+- Не проверялись: перезагрузка и срабатывание boot-guard/отката.
 
 ## Что можно добавить
 

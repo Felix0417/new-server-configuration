@@ -14,10 +14,8 @@ print_next_steps() {
        ssh -o IdentitiesOnly=yes -o PreferredAuthentications=publickey \
            -o PasswordAuthentication=no -o KbdInteractiveAuthentication=no \
            -i ~/.ssh/id_ed25519 -p ${port} ${admin}@<адрес-сервера>
-  3. Проверьте ограничения:
-       sudo sshd -T | grep -E '^(passwordauthentication|permitrootlogin|authenticationmethods|allowusers|port) '
-       sudo ufw status verbose
-       sudo fail2ban-client status sshd
+  3. Автоматическая проверка после установки уже выполнена.
+     Повторить при необходимости: sudo tests/acceptance/verify.sh
   4. Если установщик сообщил о необходимости перезагрузки, перезагрузите сервер
      и повторите вход по ключу. После перезагрузки проверьте, что парольный SSH
      и root-login по-прежнему запрещены.
@@ -29,8 +27,15 @@ EOF
 }
 
 print_summary() {
-  local admin="${STATE_ADMIN:-<не создан>}" backup
+  local admin="${STATE_ADMIN:-<не создан>}" backup autocheck=""
   backup="$(state_get backup_network)"
+  if ((POSTCHECK_RAN == 1)); then
+    if ((POSTCHECK_FAILED == 1)); then
+      autocheck="есть замечания (см. выше)"
+    else
+      autocheck="пройдена"
+    fi
+  fi
   cat <<EOF
 
 Итог настройки:
@@ -45,6 +50,9 @@ print_summary() {
   Лог установки:       /var/log/server-setup/install.log
   Лог отката:          /var/log/server-setup/rollback.log
 EOF
+  if ((POSTCHECK_RAN == 1)); then
+    printf '  Автопроверка:        %s\n' "$autocheck"
+  fi
   print_next_steps
 }
 

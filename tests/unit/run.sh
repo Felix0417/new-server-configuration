@@ -249,5 +249,18 @@ else
   fail "fail2ban template has a managed operator IP placeholder"
 fi
 
+# Post-install verification and the one-line loader are part of the entrypoint.
+if grep -Fq 'tests/acceptance/verify.sh' "$REPO_ROOT/setup.sh" \
+  && grep -Fq 'run_post_install_verification || true' "$REPO_ROOT/setup.sh"; then
+  pass "setup.sh invokes the acceptance verifier automatically"
+else
+  fail "setup.sh invokes the acceptance verifier automatically"
+fi
+if [[ -x $REPO_ROOT/bootstrap.sh ]] && grep -Fq 'archive/refs/heads' "$REPO_ROOT/bootstrap.sh"; then
+  pass "bootstrap.sh is executable and downloads the repository archive"
+else
+  fail "bootstrap.sh is executable and downloads the repository archive"
+fi
+
 printf '\n%d tests, %d failed\n' "$TESTS" "$FAILED"
 ((FAILED == 0))
