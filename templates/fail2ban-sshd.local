@@ -1,0 +1,11 @@
+# Managed by new-server-configuration. Do not edit manually.
+[sshd]
+enabled = true
+backend = systemd
+port = __PORT__
+maxretry = 5
+findtime = 10m
+bantime = 1h
+usedns = no
+ignoreip = 127.0.0.1/8 ::1__ADMIN_IP__
+banaction = ufw

@@ -1,0 +1,28 @@
+name: checks
+
+on:
+  push:
+    branches: [from-ai]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  shell-quality:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install linters
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y shellcheck shfmt openssh-client
+      - name: ShellCheck
+        run: |
+          shellcheck setup.sh lib/*.sh tests/run.sh tests/unit/run.sh tests/acceptance/verify.sh
+      - name: Formatting
+        run: |
+          shfmt -d -i 2 -ci -bn setup.sh lib/*.sh tests/run.sh tests/unit/run.sh tests/acceptance/verify.sh
+      - name: Unit tests and syntax
+        run: bash tests/run.sh

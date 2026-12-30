@@ -1,0 +1,11 @@
+# Managed by new-server-configuration.
+[Unit]
+Description=Check for an interrupted server-setup transaction after boot
+
+[Timer]
+OnBootSec=30s
+AccuracySec=1s
+Unit=server-setup-rollback-boot.service
+
+[Install]
+WantedBy=timers.target
