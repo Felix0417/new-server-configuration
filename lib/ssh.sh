@@ -91,6 +91,8 @@ ssh_config_is_hardened() {
     || ! grep -Eiq '^permitrootlogin no$' <<<"$effective" \
     || ! grep -Eiq '^permitemptypasswords no$' <<<"$effective" \
     || ! grep -Eiq '^maxauthtries 3$' <<<"$effective" \
+    || ! grep -Eiq '^maxsessions 3$' <<<"$effective" \
+    || ! grep -Eiq '^logingracetime 900$' <<<"$effective" \
     || ! grep -Eiq '^permituserenvironment no$' <<<"$effective" \
     || ! grep -Eiq '^usedns no$' <<<"$effective"; then
     return 1

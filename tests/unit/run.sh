@@ -118,6 +118,9 @@ for directive in \
   'AuthenticationMethods publickey' \
   'PermitRootLogin no' \
   'UseDNS no' \
+  'MaxAuthTries 3' \
+  'MaxSessions 3' \
+  'LoginGraceTime 15m' \
   'AllowUsers ops-admin_1'; do
   if grep -Fxq "$directive" <<<"$policy"; then
     pass "policy contains: $directive"
@@ -138,12 +141,18 @@ fi
 
 # Validate the effective-policy parser with a mocked sshd output.
 mock_ssh_effective() {
-  local password="no" extra=""
+  local password="no" extra="" maxsessions="3" logingracetime="900"
   if [[ ${MOCK_SSH_MODE:-good} == "password" ]]; then
     password="yes"
   fi
   if [[ ${MOCK_SSH_MODE:-good} == "extra" ]]; then
     extra="allowusers another-admin"
+  fi
+  if [[ ${MOCK_SSH_MODE:-good} == "sessions" ]]; then
+    maxsessions="10"
+  fi
+  if [[ ${MOCK_SSH_MODE:-good} == "grace" ]]; then
+    logingracetime="120"
   fi
   cat <<EOF
 passwordauthentication $password
@@ -153,6 +162,8 @@ authenticationmethods publickey
 permitrootlogin no
 permitemptypasswords no
 maxauthtries 3
+maxsessions $maxsessions
+logingracetime $logingracetime
 permituserenvironment no
 usedns no
 authorizedkeysfile .ssh/authorized_keys .ssh/authorized_keys2
@@ -173,6 +184,10 @@ MOCK_SSH_MODE=password
 check_false "rejects effective PasswordAuthentication yes" ssh_config_is_hardened
 MOCK_SSH_MODE=extra
 check_false "rejects an extra AllowUsers entry" ssh_config_is_hardened
+MOCK_SSH_MODE=sessions
+check_false "rejects MaxSessions above the managed limit" ssh_config_is_hardened
+MOCK_SSH_MODE=grace
+check_false "rejects an unexpected LoginGraceTime" ssh_config_is_hardened
 
 # Port detection must cover sshd listeners and systemd socket activation.
 check_false "rejects a non-sshd process as an SSH listener" ssh_listener_pid_is_sshd "$$"

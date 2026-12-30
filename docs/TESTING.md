@@ -75,7 +75,7 @@ bash tests/run.sh
 5. Проверить журнал:
    ```bash
    sudo journalctl -u ssh -n 50 --no-pager
-   sudo sshd -T | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|authenticationmethods|allowusers|port) '
+   sudo sshd -T | grep -E '^(passwordauthentication|kbdinteractiveauthentication|pubkeyauthentication|permitrootlogin|authenticationmethods|allowusers|maxauthtries|maxsessions|logingracetime|port) '
    sudo ufw status verbose
    sudo fail2ban-client status sshd
    ```
@@ -90,6 +90,7 @@ bash tests/run.sh
 
 - `PasswordAuthentication no`, `KbdInteractiveAuthentication no`, `PermitRootLogin no`;
 - `AuthenticationMethods publickey`;
+- `MaxAuthTries 3`, `MaxSessions 3`, `LoginGraceTime 15m` (в выводе `sshd -T` — `logingracetime 900`);
 - `AllowUsers` содержит только созданного администратора;
 - UFW активен, входящие запрещены по умолчанию, открыты только фактические SSH-порты;
 - fail2ban.service активен, jail sshd загружен;
