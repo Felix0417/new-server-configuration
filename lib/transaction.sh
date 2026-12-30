@@ -173,9 +173,11 @@ transaction_confirm() {
 
   printf 'confirmed\n' >"$TRANSACTION_DIR/status"
   chmod 0600 "$TRANSACTION_DIR/status"
-  if ! systemctl stop "$ROLLBACK_UNIT.timer" "$ROLLBACK_UNIT.service" 9>&- 2>/dev/null; then
+  if ! systemctl stop "${ROLLBACK_UNIT}.timer" 9>&- 2>/dev/null; then
     warn "Таймер отката не удалось остановить штатно; он не выполнит откат, потому что транзакция подтверждена."
   fi
+  # The transient service unit is lazy-loaded and may not exist before the timer fires.
+  systemctl stop "${ROLLBACK_UNIT}.service" 9>&- 2>/dev/null || true
   systemctl reset-failed "$ROLLBACK_UNIT.timer" "$ROLLBACK_UNIT.service" 9>&- 2>/dev/null || true
   transaction_remove_boot_guard
   exec 9>&-
